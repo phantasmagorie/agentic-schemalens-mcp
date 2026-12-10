@@ -2,13 +2,15 @@
 
 An offline Python and SQLite demo for tracing diagnoses to hospital encounters in a synthetic legacy database. Two fields look like visit IDs. SchemaLens measures both and shows the SQL behind each result.
 
+**To reproduce the demo:** run `python3 demo.py` with Python 3.10+. SQLite produces the evidence and the four tests run offline. You can do the whole exercise without AI or an API key. To follow the mouse clicks in the video, add the [PySide6 desktop interface](#follow-along-in-the-desktop-workbench).
+
+**To ask AI about the results:** install Hermes Agent and configure a tool-capable model from a provider or a local server. The agent reads the evidence you already generated. [Install and configure Hermes for this case](agent/README.md)
+
 ![Two candidate encounter references. REF_A matches 9 of 10 populated values and REF_B matches 3 of 10.](docs/readme-cover.png)
 
-**[Walkthrough chapter guide · 5:28](#follow-along-in-the-desktop-workbench)** · [Run it locally](#run-it-locally) · [Repeat the live test](#repeat-the-live-test) · [Verify the results](#verify-the-results)
+**[Walkthrough chapter guide · 6:28](#follow-along-in-the-desktop-workbench)** · [Run it locally](#run-it-locally) · [Repeat the live test](#repeat-the-live-test) · [Verify the results](#verify-the-results)
 
 ## Run it locally
-
-You need **Python 3.10 or newer** for the offline analysis and all four tests. Python and SQLite calculate the match counts shown in the video. To use the same desktop controls, install [the workbench](#follow-along-in-the-desktop-workbench). To ask an AI about the results, follow [the Hermes setup](#use-hermes-agent-with-ai).
 
 **1. Get the project.** Clone it, or choose **Code → Download ZIP**, extract it, and open a terminal in the folder containing `demo.py`.
 
@@ -98,13 +100,15 @@ py -3 -m venv .venv
 
 | Video time | What to do |
 | --- | --- |
-| 0:00 | Follow the path from a diagnosis to an encounter and its patient. |
-| 0:42 | Click **Run baseline**. Find the declared patient link. |
-| 1:21 | Select **DX03.REF_A**. Compare both candidates and find the unmatched key. |
-| 2:19 | Open **SQL evidence**. Follow the join and the two counts. |
-| 3:19 | Change diagnosis 30’s reference to `1008`. Predict the new count. |
-| 3:57 | Click **Run edited fixture**. Read the new count and the relationship status. |
-| 4:45 | Click **Run tests** and check the four results. |
+| 0:00 | Choose what you want to run. The demo uses Python and SQLite. Hermes Agent and a model are an optional follow-up. |
+| 0:28 | Follow the path from a diagnosis to an encounter and its patient. |
+| 1:10 | Click **Run baseline**. Find the declared patient link. |
+| 1:49 | Select **DX03.REF_A**. Compare both candidates and find the unmatched key. |
+| 2:47 | Open **SQL evidence**. Follow the join and the two counts. |
+| 3:47 | Change diagnosis 30’s reference to `1008`. Predict the new count. |
+| 4:25 | Click **Run edited fixture**. Read the new count and the relationship status. |
+| 5:13 | Click **Run tests** and check the four results. |
+| 5:56 | Follow the optional AI setup. Choose your model with `hermes model`, launch `hermes` in the checkout, and ask it to read `output/evidence.json`. |
 
 **Open HTML report** opens the current desktop run in your browser. The desktop workbench keeps those files until you close it. The terminal commands above create reports you can keep.
 
