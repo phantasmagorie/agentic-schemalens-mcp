@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+/output/
+/output-*/
+/fixture-edited.sql
+.DS_Store
+.venv/

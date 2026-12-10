@@ -1,2 +1,110 @@
-# hermes-schemalens
-An offline Python and SQLite demo for tracing diagnoses to hospital encounters in a synthetic legacy database, with reproducible match counts and a SQL audit trail.
+# Hermes SchemaLens
+
+An offline Python and SQLite demo for tracing diagnoses to hospital encounters in a synthetic legacy database. Two fields look like visit IDs. SchemaLens measures both and shows the SQL behind each result.
+
+![Two candidate encounter references. REF_A matches 9 of 10 populated values and REF_B matches 3 of 10.](docs/readme-cover.png)
+
+**[Walkthrough chapter guide · 5:28](#follow-along-in-the-desktop-workbench)** · [Run it locally](#run-it-locally) · [Repeat the live test](#repeat-the-live-test) · [Verify the results](#verify-the-results)
+
+## Run it locally
+
+You need **Python 3.10 or newer**. The terminal demo uses Python’s standard library and the included synthetic data. The desktop interface and local model are optional.
+
+**1. Get the project.** Clone it, or choose **Code → Download ZIP**, extract it, and open a terminal in the folder containing `demo.py`.
+
+```sh
+git clone https://github.com/phantasmagorie/hermes-schemalens.git
+cd hermes-schemalens
+```
+
+**2. Run the baseline.** On macOS or Linux, run the command below. In Windows PowerShell, use `py -3` in place of `python3` in the terminal examples.
+
+```sh
+python3 demo.py
+```
+
+**3. Open the report.** Double-click `output/report.html`. Under **Coverage**, compare the two diagnosis references against the encounter key, `EV02.EV_ID`. Under **SQL evidence**, open a relationship to see the queries behind its count. The 13 executed SQL statements are also recorded in `output/evidence.json`.
+
+| Source field | Matches | What to check |
+| --- | ---: | --- |
+| `EV02.PT_REF` | 8 / 8 | The database declares a foreign key to the patient ID, `PT01.PT_ID`. |
+| `DX03.REF_A` | 9 / 10 | Diagnosis 30 refers to encounter `9999`, which is missing. |
+| `DX03.REF_B` | 3 / 10 | Seven populated references fail to match an encounter. |
+
+Each candidate has ten populated rows. One additional diagnosis has a null reference and is counted separately. Repeated references count once per diagnosis row.
+
+## Repeat the live test
+
+Visit `1008` exists. What changes if diagnosis 30 points to that visit?
+
+1. Open [fixture.sql](fixture.sql) in a text editor and save a copy beside it named `fixture-edited.sql`.
+2. Append this statement to the copy and save it.
+
+   ```sql
+   UPDATE DX03 SET REF_A = 1008 WHERE DX_ID = 30;
+   ```
+
+3. Run the edited fixture and write its report to a separate folder.
+
+   ```sh
+   python3 demo.py --fixture fixture-edited.sql --out output-edited
+   ```
+
+Open `output-edited/report.html`. **REF_A now matches 10/10. REF_B stays at 3/10.** REF_A is still marked **Candidate**. Before using it in an integration, ask the source owner whether the field records the encounter where the diagnosis was made.
+
+## Verify the results
+
+```sh
+python3 -m unittest -v test_demo
+```
+
+The final lines should say `Ran 4 tests` and `OK`. The tests cover the baseline counts and SQL trace, the one-record change, the generated reports, and the optional model’s evidence request using a simulated response. Each GitHub run also generates the baseline report. [View the verification runs on GitHub](https://github.com/phantasmagorie/hermes-schemalens/actions/workflows/verify.yml)
+
+## Follow along in the desktop workbench
+
+Run one of the two command blocks below from the project folder. The first two commands install the optional interface. The third opens the same workbench shown in the video.
+
+<details>
+<summary><strong>macOS or Linux</strong></summary>
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-gui.txt
+.venv/bin/python workbench.py
+```
+
+</details>
+
+<details>
+<summary><strong>Windows PowerShell</strong></summary>
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-gui.txt
+.\.venv\Scripts\python.exe workbench.py
+```
+
+</details>
+
+![Workbench with the pixel arrow pointing at REF_A’s 9/10 match count](preview.png)
+
+| Video time | What to do |
+| --- | --- |
+| 0:00 | Follow the path from a diagnosis to an encounter and its patient. |
+| 0:42 | Click **Run baseline**. Find the declared patient link. |
+| 1:21 | Select **DX03.REF_A**. Compare both candidates and find the unmatched key. |
+| 2:19 | Open **SQL evidence**. Follow the join and the two counts. |
+| 3:19 | Change diagnosis 30’s reference to `1008`. Predict the new count. |
+| 3:57 | Click **Run edited fixture**. Read the new count and the relationship status. |
+| 4:45 | Click **Run tests** and check the four results. |
+
+**Open HTML report** opens the current desktop run in your browser. The desktop workbench keeps those files until you close it. The terminal commands above create reports you can keep.
+
+## How the evidence is built
+
+The fixture contains five patients, eight encounters and eleven diagnoses. Their table roles are supplied with the case. The analysis loads the trusted fixture in memory, enables query-only mode, reads the database catalog and checks each eligible integer field in the diagnosis table against the encounter key. [Read the analysis engine](engine.py)
+
+- **Local model.** A configured agent can retrieve the measured relationships and suggest a follow-up question. The recorded walkthrough uses Python and SQL. [Local model setup and example prompt](agent/README.md)
+- **Oracle.** The optional SQL replay loads the synthetic records into an empty, disposable Oracle development schema and queries Oracle’s catalog. The walkthrough and automated checks run on SQLite. The Oracle replay has not been verified on a live instance. [Oracle replay instructions](oracle/README.md)
+
+The workbench and portable HTML report bundle Liberation Mono. [Typeface license](fonts/OFL.txt)
