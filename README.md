@@ -1,81 +1,78 @@
 # Hermes SchemaLens
 
-An offline Python and SQLite demo for tracing diagnoses to hospital encounters in a synthetic legacy database. Two fields look like visit IDs. SchemaLens measures both and shows the SQL behind each result.
+**Which hospital visit does a diagnosis belong to?** Two fields in a synthetic legacy database look like encounter IDs. Give an AI agent the question and the database catalog. It chooses the joins to test, asks SQLite for counts and unmatched records, and recommends a mapping with the SQL that supports it.
 
-**To reproduce the demo:** run `python3 demo.py` with Python 3.10+. SQLite produces the evidence and the four tests run offline. You can do the whole exercise without AI or an API key. To follow the mouse clicks in the video, add the [PySide6 desktop interface](#follow-along-in-the-desktop-workbench).
+[**Run the agent**](#run-the-agent-investigation) · [**Read its actual investigation**](examples/agent-run/README.md) · [**Verify the evidence**](#verify-the-agents-evidence)
 
-**To ask AI about the results:** install Hermes Agent and configure a tool-capable model from a provider or a local server. The agent reads the evidence you already generated. [Install and configure Hermes for this case](agent/README.md)
+![Two candidate diagnosis fields tested against the encounter key. Nine of ten populated REF_A values match, compared with three of ten for REF_B.](docs/readme-cover.png)
 
-![Two candidate encounter references. REF_A matches 9 of 10 populated values and REF_B matches 3 of 10.](docs/readme-cover.png)
+## Run the agent investigation
 
-**[Walkthrough chapter guide · 6:28](#follow-along-in-the-desktop-workbench)** · [Run it locally](#run-it-locally) · [Repeat the live test](#repeat-the-live-test) · [Verify the results](#verify-the-results)
+You need **Python 3.10+**, **Hermes Agent**, and **a model that can call tools**. Choose a hosted provider or a local model server. The terminal tool must be able to run Python in the checkout. [Install Hermes Agent](https://hermesagent.com/docs/getting-started/installation) · [Connect a model](https://hermesagent.com/docs/integrations/providers) · [Step-by-step project setup](agent/README.md)
 
-## Run it locally
+1. Clone the project and enter the checkout. You can also use **Code → Download ZIP** and open a terminal in the extracted folder.
 
-**1. Get the project.** Clone it, or choose **Code → Download ZIP**, extract it, and open a terminal in the folder containing `demo.py`.
+   ```sh
+   git clone https://github.com/phantasmagorie/hermes-schemalens.git
+   cd hermes-schemalens
+   ```
 
-```sh
-git clone https://github.com/phantasmagorie/hermes-schemalens.git
-cd hermes-schemalens
-```
+2. Choose your provider and model in the Hermes setup menu.
 
-**2. Run the baseline.** On macOS or Linux, run the command below. In Windows PowerShell, use `py -3` in place of `python3` in the terminal examples.
+   ```sh
+   hermes model
+   ```
 
-```sh
-python3 demo.py
-```
+3. Launch the investigation. On Windows, use `py -3` in place of `python3` if that is how Python is installed.
 
-**3. Open the report.** Double-click `output/report.html`. Under **Coverage**, compare the two diagnosis references against the encounter key, `EV02.EV_ID`. Under **SQL evidence**, open a relationship to see the queries behind its count. The 13 executed SQL statements are also recorded in `output/evidence.json`.
+   ```sh
+   python3 case_agent.py solve
+   ```
 
-| Source field | Matches | What to check |
+The model inspects the available tables and columns, selects fields to compare, checks missing matches and submits its recommendation. The tool records the SQL and the returned rows for each measurement. Two runs can take different routes through the same evidence.
+
+## Inspect the recorded investigation
+
+The walkthrough follows **OpenAI Codex** investigating a fresh copy of the fixture. For a new run on your machine, the launcher uses **Nous Research Hermes Agent** and your chosen model. Both runners use the same case tools. [Read the agent's findings](examples/agent-run/README.md) · [Inspect its complete JSON trace](examples/agent-run/trace.json)
+
+| Link the agent tested | SQLite result | What the integration team learns |
 | --- | ---: | --- |
-| `EV02.PT_REF` | 8 / 8 | The database declares a foreign key to the patient ID, `PT01.PT_ID`. |
-| `DX03.REF_A` | 9 / 10 | Diagnosis 30 refers to encounter `9999`, which is missing. |
-| `DX03.REF_B` | 3 / 10 | Seven populated references fail to match an encounter. |
+| `DX03.REF_A → EV02.EV_ID` | 9 / 10 | Stronger candidate. One populated key, `9999`, has no matching encounter. |
+| `DX03.REF_B → EV02.EV_ID` | 3 / 10 | A few matching values alone give weak support for a join. |
+| `EV02.PT_REF → PT01.PT_ID` | 8 / 8 | SQLite also declares this visit-to-patient link as a foreign key. |
 
-Each candidate has ten populated rows. One additional diagnosis has a null reference and is counted separately. Repeated references count once per diagnosis row.
+The denominator is the number of populated references. Each diagnosis field also has one null. The source owner still needs to confirm which encounter the field represents before the team builds on it.
+
+[![The recorded Codex investigation. At event seven the agent proposes REF_A and explains why the match count alone cannot establish its meaning.](docs/agent-verdict.png)](examples/agent-run/README.md)
+
+### Walkthrough chapters · 4 min 33 s
+
+| Time | What to watch |
+| --- | --- |
+| 0:00 | The question the agent receives and the evidence it must produce. |
+| 0:32 | The agent opens the catalog and identifies the declared visit-to-patient relationship. |
+| 1:04 | It tests both diagnosis references and inspects the missing encounter key. |
+| 2:15 | It submits a candidate mapping and a question for the source-system owner. |
+| 2:52 | In the live workbench, one diagnosis reference changes. The join is rerun. |
+| 3:53 | Set up Hermes for a fresh investigation or replay the recorded SQL. |
+
+## Verify the agent's evidence
+
+From the repository root run:
+
+```sh
+python3 case_agent.py verify examples/agent-run/trace.json
+python3 -m unittest discover -v
+```
+
+Look for `"verified": true` in the replay and `OK` at the end of the tests. The replay runs the captured measurements against a fresh in-memory SQLite database. To verify a **new** agent investigation, replace the example path with the one printed by the launcher. Verification runs offline. [GitHub verification runs](https://github.com/phantasmagorie/hermes-schemalens/actions/workflows/verify.yml)
 
 ## Repeat the live test
 
-Visit `1008` exists. What changes if diagnosis 30 points to that visit?
-
-1. Open [fixture.sql](fixture.sql) in a text editor and save a copy beside it named `fixture-edited.sql`.
-2. Append this statement to the copy and save it.
-
-   ```sql
-   UPDATE DX03 SET REF_A = 1008 WHERE DX_ID = 30;
-   ```
-
-3. Run the edited fixture and write its report to a separate folder.
-
-   ```sh
-   python3 demo.py --fixture fixture-edited.sql --out output-edited
-   ```
-
-Open `output-edited/report.html`. **REF_A now matches 10/10. REF_B stays at 3/10.** REF_A is still marked **Candidate**. Before using it in an integration, ask the source owner whether the field records the encounter where the diagnosis was made.
-
-## Verify the results
-
-```sh
-python3 -m unittest -v test_demo
-```
-
-The final lines should say `Ran 4 tests` and `OK`. The tests cover the baseline counts and SQL trace, the one-record change, the generated reports, and the optional model’s evidence request using a simulated response. Each GitHub run also generates the baseline report. [View the verification runs on GitHub](https://github.com/phantasmagorie/hermes-schemalens/actions/workflows/verify.yml)
-
-## Use Hermes Agent with AI
-
-For an interactive explanation of the SQL results, install **Hermes Agent** and configure access to a model that can use tools. You can use a hosted provider or a local model server. The offline demo above runs on its own.
-
-1. Install Hermes Agent for your operating system. [Official installation guide](https://hermesagent.com/docs/getting-started/installation)
-2. Run `hermes model` and select your provider and model. For a local server, select a custom endpoint and enter its base URL and model ID. [Provider and model configuration](https://hermesagent.com/docs/integrations/providers)
-3. Run `python3 demo.py`, then start `hermes` in the same folder with local file access enabled. Ask it to read `output/evidence.json` and explain why `REF_A` still needs review. Compare its answer with the SQL in the report. [Step-by-step example and expected answer](agent/README.md)
-
-## Follow along in the desktop workbench
-
-Run one of the two command blocks below from the project folder. The first two commands install the optional interface. The third opens the same workbench shown in the video.
+**What would change if diagnosis 30 referred to an existing encounter?** To follow the mouse clicks in the video, install the workbench in a virtual environment.
 
 <details>
-<summary><strong>macOS or Linux</strong></summary>
+<summary>Open the workbench on macOS or Linux</summary>
 
 ```sh
 python3 -m venv .venv
@@ -86,7 +83,7 @@ python3 -m venv .venv
 </details>
 
 <details>
-<summary><strong>Windows PowerShell</strong></summary>
+<summary>Open the workbench on Windows PowerShell</summary>
 
 ```powershell
 py -3 -m venv .venv
@@ -96,27 +93,23 @@ py -3 -m venv .venv
 
 </details>
 
-![Workbench with the pixel arrow pointing at REF_A’s 9/10 match count](preview.png)
+Click **Run baseline** and select **DX03.REF_A**. Change diagnosis 30's reference from `9999` to `1008`. Click **Run edited fixture**. REF_A now matches **10/10**, REF_B stays at **3/10**, and the catalog still has no foreign-key declaration for REF_A.
 
-| Video time | What to do |
-| --- | --- |
-| 0:00 | Choose what you want to run. The demo uses Python and SQLite. Hermes Agent and a model are an optional follow-up. |
-| 0:28 | Follow the path from a diagnosis to an encounter and its patient. |
-| 1:10 | Click **Run baseline**. Find the declared patient link. |
-| 1:49 | Select **DX03.REF_A**. Compare both candidates and find the unmatched key. |
-| 2:47 | Open **SQL evidence**. Follow the join and the two counts. |
-| 3:47 | Change diagnosis 30’s reference to `1008`. Predict the new count. |
-| 4:25 | Click **Run edited fixture**. Read the new count and the relationship status. |
-| 5:13 | Click **Run tests** and check the four results. |
-| 5:56 | Follow the optional AI setup. Choose your model with `hermes model`, launch `hermes` in the checkout, and ask it to read `output/evidence.json`. |
+![Desktop workbench with the pixel arrow pointing to REF_A's measured coverage](preview.png)
 
-**Open HTML report** opens the current desktop run in your browser. The desktop workbench keeps those files until you close it. The terminal commands above create reports you can keep.
+For the same check in a terminal, copy `fixture.sql` to `fixture-edited.sql` and append the following to the copy:
 
-## How the evidence is built
+```sql
+UPDATE DX03 SET REF_A = 1008 WHERE DX_ID = 30;
+```
 
-The fixture contains five patients, eight encounters and eleven diagnoses. Their table roles are supplied with the case. The analysis loads the trusted fixture in memory, enables query-only mode, reads the database catalog and checks each eligible integer field in the diagnosis table against the encounter key. [Read the analysis engine](engine.py)
+```sh
+python3 demo.py
+python3 demo.py --fixture fixture-edited.sql --out output-edited
+```
 
-- **Direct local inference.** The optional `--model` flag calls a tool-capable model server on your own machine. This route uses the SchemaLens Python client. [Local server setup](agent/README.md#example-local-server-with-hermes-3)
-- **Oracle.** The optional SQL replay loads the synthetic records into an empty, disposable Oracle development schema and queries Oracle’s catalog. The walkthrough and automated checks run on SQLite. The Oracle replay has not been verified on a live instance. [Oracle replay instructions](oracle/README.md)
+Open `output/report.html` and `output-edited/report.html` to compare the two reports. To have the **agent** investigate this variation, run `python3 case_agent.py solve --fixture fixture-edited.sql`.
 
-The workbench and portable HTML report bundle Liberation Mono. [Typeface license](fonts/OFL.txt)
+## Project notes
+
+The fixture contains five synthetic patients, eight encounters and eleven diagnoses. The SQLite case tools, HTML report and workbench use this data. A separate script illustrates how to repeat the SQL in an empty Oracle development schema. Live Oracle execution is unverified. [Case toolkit](case_agent.py) · [Oracle replay instructions](oracle/README.md) · [Bundled typeface license](fonts/OFL.txt)

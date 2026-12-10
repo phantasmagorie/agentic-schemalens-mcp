@@ -1,4 +1,4 @@
-name: Verify the demo
+name: Verify the case
 
 on: [push, pull_request, workflow_dispatch]
 
@@ -6,14 +6,16 @@ permissions:
   contents: read
 
 jobs:
-  offline-case:
+  case-evidence:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Run the four evidence checks
-        run: python3 -m unittest -v test_demo
+      - name: Run the test suite
+        run: python3 -m unittest discover -v
+      - name: Replay the recorded agent investigation
+        run: python3 case_agent.py verify examples/agent-run/trace.json
       - name: Generate the baseline report
         run: python3 demo.py
