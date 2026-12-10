@@ -8,7 +8,7 @@ An offline Python and SQLite demo for tracing diagnoses to hospital encounters i
 
 ## Run it locally
 
-You need **Python 3.10 or newer**. The terminal demo uses Python’s standard library and the included synthetic data. The desktop interface and local model are optional.
+You need **Python 3.10 or newer** for the offline analysis and all four tests. Python and SQLite calculate the match counts shown in the video. To use the same desktop controls, install [the workbench](#follow-along-in-the-desktop-workbench). To ask an AI about the results, follow [the Hermes setup](#use-hermes-agent-with-ai).
 
 **1. Get the project.** Clone it, or choose **Code → Download ZIP**, extract it, and open a terminal in the folder containing `demo.py`.
 
@@ -60,6 +60,14 @@ python3 -m unittest -v test_demo
 
 The final lines should say `Ran 4 tests` and `OK`. The tests cover the baseline counts and SQL trace, the one-record change, the generated reports, and the optional model’s evidence request using a simulated response. Each GitHub run also generates the baseline report. [View the verification runs on GitHub](https://github.com/phantasmagorie/hermes-schemalens/actions/workflows/verify.yml)
 
+## Use Hermes Agent with AI
+
+For an interactive explanation of the SQL results, install **Hermes Agent** and configure access to a model that can use tools. You can use a hosted provider or a local model server. The offline demo above runs on its own.
+
+1. Install Hermes Agent for your operating system. [Official installation guide](https://hermesagent.com/docs/getting-started/installation)
+2. Run `hermes model` and select your provider and model. For a local server, select a custom endpoint and enter its base URL and model ID. [Provider and model configuration](https://hermesagent.com/docs/integrations/providers)
+3. Run `python3 demo.py`, then start `hermes` in the same folder with local file access enabled. Ask it to read `output/evidence.json` and explain why `REF_A` still needs review. Compare its answer with the SQL in the report. [Step-by-step example and expected answer](agent/README.md)
+
 ## Follow along in the desktop workbench
 
 Run one of the two command blocks below from the project folder. The first two commands install the optional interface. The third opens the same workbench shown in the video.
@@ -104,7 +112,7 @@ py -3 -m venv .venv
 
 The fixture contains five patients, eight encounters and eleven diagnoses. Their table roles are supplied with the case. The analysis loads the trusted fixture in memory, enables query-only mode, reads the database catalog and checks each eligible integer field in the diagnosis table against the encounter key. [Read the analysis engine](engine.py)
 
-- **Local model.** A configured agent can retrieve the measured relationships and suggest a follow-up question. The recorded walkthrough uses Python and SQL. [Local model setup and example prompt](agent/README.md)
+- **Direct local inference.** The optional `--model` flag calls a tool-capable model server on your own machine. This route uses the SchemaLens Python client. [Local server setup](agent/README.md#example-local-server-with-hermes-3)
 - **Oracle.** The optional SQL replay loads the synthetic records into an empty, disposable Oracle development schema and queries Oracle’s catalog. The walkthrough and automated checks run on SQLite. The Oracle replay has not been verified on a live instance. [Oracle replay instructions](oracle/README.md)
 
 The workbench and portable HTML report bundle Liberation Mono. [Typeface license](fonts/OFL.txt)
