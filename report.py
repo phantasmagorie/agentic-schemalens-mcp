@@ -241,9 +241,9 @@ def render_report(result: dict) -> str:
     )
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Diagnosis to encounter | Hermes SchemaLens</title><style>{html_font_css()}{_STYLE}</style></head>
+<title>Diagnosis to encounter | Agentic SchemaLens MCP</title><style>{html_font_css()}{_STYLE}</style></head>
 <body><a class="skip" href="#overview">Skip to findings</a>
-<header><div class="wrap"><div class="brand"><span class="mark" aria-hidden="true">&gt;_</span>Hermes SchemaLens</div>
+<header><div class="wrap"><div class="brand"><span class="mark" aria-hidden="true">&gt;_</span>Agentic SchemaLens MCP</div>
 <nav aria-label="Report sections"><a href="#overview">Findings</a><a href="#candidates">Coverage</a>
 <a href="#evidence">SQL evidence</a><a href="#schema">Schema</a></nav></div></header>
 <main class="wrap">
@@ -262,4 +262,4 @@ def render_report(result: dict) -> str:
 <section id="schema" aria-labelledby="inventory"><h2 id="inventory">Inspected schema</h2>
 <table class="schema" aria-labelledby="inventory"><thead><tr><th scope="col">Table</th><th scope="col">Columns</th></tr></thead>
 <tbody>{table_rows}</tbody></table></section></main>
-<footer class="wrap">Hermes SchemaLens · Local evidence report</footer></body></html>"""
+<footer class="wrap">Agentic SchemaLens MCP · Local evidence report</footer></body></html>"""

@@ -47,4 +47,4 @@ From the root of a fresh checkout run:
 python3 case_agent.py verify examples/agent-run/trace.json
 ```
 
-The replay checks all seven events and eleven SQL statements against the original fixture. A new live AI run can phrase its conclusion differently. [Open the recorded trace](trace.json) · [Run a fresh Hermes investigation](../../agent/README.md)
+The replay checks all seven events and eleven SQL statements against the original fixture. A new live AI run can phrase its conclusion differently. [Open the recorded trace](trace.json) · [Connect your preferred MCP client](../../agent/README.md)

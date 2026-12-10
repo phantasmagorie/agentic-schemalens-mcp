@@ -13,9 +13,15 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Run the test suite
-        run: python3 -m unittest discover -v
+      - name: Install the MCP SDK
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install -r requirements-mcp.txt
+      - name: Test the case and real MCP stdio transport
+        run: .venv/bin/python -m unittest discover -v
       - name: Replay the recorded agent investigation
-        run: python3 case_agent.py verify examples/agent-run/trace.json
+        run: |
+          python3 case_agent.py verify examples/agent-run/trace.json
+          python3 case_agent.py verify examples/mcp-run/trace.json
       - name: Generate the baseline report
         run: python3 demo.py

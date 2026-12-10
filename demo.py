@@ -39,7 +39,7 @@ def main(argv=None):
         args.out.mkdir(exist_ok=True, parents=True)
         save_text(args.out / "evidence.json", json.dumps(result, indent=2, ensure_ascii=False) + "\n")
         save_text(args.out / "report.html", html)
-        print("Hermes SchemaLens | Synthetic hospital integration case")
+        print("Agentic SchemaLens MCP | Synthetic hospital integration case")
         print("How do diagnoses link to encounters?\n")
         for relation in result["relations"]:
             print(

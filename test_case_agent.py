@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -85,20 +87,84 @@ class CaseAgentTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'final verdict'):
             verify(self.trace, FIXTURE)
 
-    def test_solve_requires_real_tool_events_even_if_hermes_exits_successfully(self):
+    def test_solve_requires_recorded_tool_events_even_if_codex_exits_successfully(self):
         stderr = StringIO()
         with patch('case_agent.subprocess.run', return_value=CompletedProcess([], 0)) as run:
             with redirect_stdout(StringIO()), redirect_stderr(stderr):
-                status = main([
-                    'solve', '--run-dir', str(self.run), '--provider', 'test', '--model', 'example'
-                ])
+                status = main(['solve', '--run-dir', str(self.run), '--model', 'example'])
         self.assertEqual(status, 1)
         argv = run.call_args.args[0]
-        self.assertEqual(
-            argv[:9],
-            ['hermes', 'chat', '-Q', '-t', 'terminal', '--provider', 'test', '--model', 'example'],
-        )
+        self.assertEqual(argv[:4], ['codex', '--ask-for-approval', 'never', 'exec'])
+        self.assertIn('workspace-write', argv)
+        self.assertIn('--skip-git-repo-check', argv)
+        self.assertIn('--ephemeral', argv)
+        self.assertIn('--ignore-user-config', argv)
+        self.assertEqual(argv[-3:], ['--model', 'example', '-'])
+        self.assertNotEqual(run.call_args.kwargs['cwd'], self.run)
+        self.assertIn(b'case_agent.py --run-dir "run"', run.call_args.kwargs['input'])
+        self.assertNotIn(str(self.run).encode(), run.call_args.kwargs['input'])
         self.assertIn('final verdict', stderr.getvalue())
+
+    def test_portable_workspace_supports_any_runner_and_survives_relocation(self):
+        original = self.root / 'portable'
+        with redirect_stdout(StringIO()):
+            status = main(['prepare', '--workspace', str(original), '--driver', 'Chosen AI'])
+        self.assertEqual(status, 0)
+        workspace = original.rename(self.root / 'moved portable case')
+        self.assertEqual(
+            {p.name for p in workspace.iterdir()}, {'case_agent.py', 'fixture.sql', 'run', 'TASK.md'}
+        )
+        prompt = (workspace / 'TASK.md').read_text(encoding='utf-8')
+        self.assertIn('py -3', prompt)
+        self.assertNotIn(str(original), prompt)
+
+        def invoke(*args):
+            output = subprocess.check_output(
+                [sys.executable, 'case_agent.py', *args], cwd=workspace, text=True
+            )
+            return json.loads(output)
+
+        def action(*args):
+            return invoke('--run-dir', 'run', *args)['result']
+
+        self.assertEqual(set(action('catalog')['tables']), {'DX03', 'EV02', 'PT01'})
+        for source in [self.a, self.b]:
+            action('profile', source, self.visit)
+        action('profile', self.person_link['source'], self.person_link['target'])
+        action('orphans', self.a, self.visit)
+        action(
+            'conclude', '--candidate', self.a, '--target', self.visit,
+            '--declared-source', self.person_link['source'],
+            '--declared-target', self.person_link['target'],
+            '--reasoning', 'The measured values favor this hypothesis.',
+            '--owner-question', 'Which field denotes the visit?',
+        )
+        self.assertTrue(invoke('verify', 'run/trace.json')['verified'])
+        trace = json.loads((workspace / 'run' / 'trace.json').read_text(encoding='utf-8'))
+        self.assertEqual(trace['driver'], 'Chosen AI')
+
+    def test_codex_result_is_replayed_outside_workspace_and_existing_evidence_is_protected(self):
+        def respond(command, *, cwd, input):
+            self.assertEqual(input.decode().strip(), (cwd / 'TASK.md').read_text().strip())
+            self.assertNotIn('README.md', [p.name for p in cwd.iterdir()])
+            scratch_run = cwd / 'run'
+            perform(scratch_run, 'catalog', {})
+            for source in [self.a, self.b]:
+                perform(scratch_run, 'profile', {'source': source, 'target': self.visit})
+            perform(scratch_run, 'profile', self.person_link)
+            perform(scratch_run, 'orphans', {'source': self.b, 'target': self.visit})
+            self.conclude(scratch_run, self.b)
+            return CompletedProcess(command, 0)
+
+        with patch('case_agent.subprocess.run', side_effect=respond):
+            with redirect_stdout(StringIO()):
+                self.assertEqual(main(['solve', '--run-dir', str(self.run)]), 0)
+        recorded = self.trace.read_bytes()
+        self.assertEqual(json.loads(recorded)['driver'], 'OpenAI Codex CLI')
+        self.assertEqual(verify(self.trace, FIXTURE)['candidate'], self.b)
+        with redirect_stderr(StringIO()):
+            self.assertEqual(main(['solve', '--run-dir', str(self.run)]), 1)
+        self.assertEqual(self.trace.read_bytes(), recorded)
 
 
 if __name__ == '__main__':

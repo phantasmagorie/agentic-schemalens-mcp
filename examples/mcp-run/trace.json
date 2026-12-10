@@ -1,0 +1,469 @@
+{
+  "case": "An integration engineer needs to link diagnosis records (DX03) to visits (EV02) and visits to people (PT01). Which keys would you use? Distinguish a declared relationship from a hypothesis, test competing diagnosis columns, and identify a question for the source owner before using the proposed mapping.",
+  "fixture_sha256": "208525d23dc8aa65de878f73fbe00a4f3edbb06f69f83f1177307f568403e120",
+  "driver": "MCP client",
+  "events": [
+    {
+      "id": 1,
+      "action": "start",
+      "arguments": {},
+      "sql": [],
+      "result": {
+        "case": "An integration engineer needs to link diagnosis records (DX03) to visits (EV02) and visits to people (PT01). Which keys would you use? Distinguish a declared relationship from a hypothesis, test competing diagnosis columns, and identify a question for the source owner before using the proposed mapping."
+      }
+    },
+    {
+      "id": 2,
+      "action": "catalog",
+      "arguments": {},
+      "sql": [
+        {
+          "sql": "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT GLOB 'sqlite_*' ORDER BY name",
+          "rows": [
+            {
+              "name": "DX03"
+            },
+            {
+              "name": "EV02"
+            },
+            {
+              "name": "PT01"
+            }
+          ]
+        },
+        {
+          "sql": "PRAGMA table_info(\"DX03\")",
+          "rows": [
+            {
+              "cid": 0,
+              "name": "DX_ID",
+              "type": "INTEGER",
+              "notnull": 0,
+              "dflt_value": null,
+              "pk": 1
+            },
+            {
+              "cid": 1,
+              "name": "REF_A",
+              "type": "INTEGER",
+              "notnull": 0,
+              "dflt_value": null,
+              "pk": 0
+            },
+            {
+              "cid": 2,
+              "name": "REF_B",
+              "type": "INTEGER",
+              "notnull": 0,
+              "dflt_value": null,
+              "pk": 0
+            },
+            {
+              "cid": 3,
+              "name": "DX_CODE",
+              "type": "TEXT",
+              "notnull": 1,
+              "dflt_value": null,
+              "pk": 0
+            }
+          ]
+        },
+        {
+          "sql": "PRAGMA foreign_key_list(\"DX03\")",
+          "rows": []
+        },
+        {
+          "sql": "PRAGMA table_info(\"EV02\")",
+          "rows": [
+            {
+              "cid": 0,
+              "name": "EV_ID",
+              "type": "INTEGER",
+              "notnull": 0,
+              "dflt_value": null,
+              "pk": 1
+            },
+            {
+              "cid": 1,
+              "name": "PT_REF",
+              "type": "INTEGER",
+              "notnull": 1,
+              "dflt_value": null,
+              "pk": 0
+            },
+            {
+              "cid": 2,
+              "name": "SERVICE_CODE",
+              "type": "TEXT",
+              "notnull": 1,
+              "dflt_value": null,
+              "pk": 0
+            }
+          ]
+        },
+        {
+          "sql": "PRAGMA foreign_key_list(\"EV02\")",
+          "rows": [
+            {
+              "id": 0,
+              "seq": 0,
+              "table": "PT01",
+              "from": "PT_REF",
+              "to": "PT_ID",
+              "on_update": "NO ACTION",
+              "on_delete": "NO ACTION",
+              "match": "NONE"
+            }
+          ]
+        },
+        {
+          "sql": "PRAGMA table_info(\"PT01\")",
+          "rows": [
+            {
+              "cid": 0,
+              "name": "PT_ID",
+              "type": "INTEGER",
+              "notnull": 0,
+              "dflt_value": null,
+              "pk": 1
+            },
+            {
+              "cid": 1,
+              "name": "REGION_CODE",
+              "type": "TEXT",
+              "notnull": 1,
+              "dflt_value": null,
+              "pk": 0
+            }
+          ]
+        },
+        {
+          "sql": "PRAGMA foreign_key_list(\"PT01\")",
+          "rows": []
+        }
+      ],
+      "result": {
+        "tables": {
+          "DX03": {
+            "columns": [
+              {
+                "cid": 0,
+                "name": "DX_ID",
+                "type": "INTEGER",
+                "notnull": 0,
+                "dflt_value": null,
+                "pk": 1
+              },
+              {
+                "cid": 1,
+                "name": "REF_A",
+                "type": "INTEGER",
+                "notnull": 0,
+                "dflt_value": null,
+                "pk": 0
+              },
+              {
+                "cid": 2,
+                "name": "REF_B",
+                "type": "INTEGER",
+                "notnull": 0,
+                "dflt_value": null,
+                "pk": 0
+              },
+              {
+                "cid": 3,
+                "name": "DX_CODE",
+                "type": "TEXT",
+                "notnull": 1,
+                "dflt_value": null,
+                "pk": 0
+              }
+            ],
+            "foreign_keys": []
+          },
+          "EV02": {
+            "columns": [
+              {
+                "cid": 0,
+                "name": "EV_ID",
+                "type": "INTEGER",
+                "notnull": 0,
+                "dflt_value": null,
+                "pk": 1
+              },
+              {
+                "cid": 1,
+                "name": "PT_REF",
+                "type": "INTEGER",
+                "notnull": 1,
+                "dflt_value": null,
+                "pk": 0
+              },
+              {
+                "cid": 2,
+                "name": "SERVICE_CODE",
+                "type": "TEXT",
+                "notnull": 1,
+                "dflt_value": null,
+                "pk": 0
+              }
+            ],
+            "foreign_keys": [
+              {
+                "id": 0,
+                "seq": 0,
+                "table": "PT01",
+                "from": "PT_REF",
+                "to": "PT_ID",
+                "on_update": "NO ACTION",
+                "on_delete": "NO ACTION",
+                "match": "NONE"
+              }
+            ]
+          },
+          "PT01": {
+            "columns": [
+              {
+                "cid": 0,
+                "name": "PT_ID",
+                "type": "INTEGER",
+                "notnull": 0,
+                "dflt_value": null,
+                "pk": 1
+              },
+              {
+                "cid": 1,
+                "name": "REGION_CODE",
+                "type": "TEXT",
+                "notnull": 1,
+                "dflt_value": null,
+                "pk": 0
+              }
+            ],
+            "foreign_keys": []
+          }
+        }
+      }
+    },
+    {
+      "id": 3,
+      "action": "profile",
+      "arguments": {
+        "source": "EV02.PT_REF",
+        "target": "PT01.PT_ID"
+      },
+      "sql": [
+        {
+          "sql": "SELECT COUNT(c.\"PT_REF\") AS checked, COUNT(p.\"PT_ID\") AS matched,\n       COUNT(*) - COUNT(c.\"PT_REF\") AS nulls\nFROM \"EV02\" AS c\nLEFT JOIN \"PT01\" AS p ON p.\"PT_ID\" = c.\"PT_REF\"",
+          "rows": [
+            {
+              "checked": 8,
+              "matched": 8,
+              "nulls": 0
+            }
+          ]
+        }
+      ],
+      "result": {
+        "source": "EV02.PT_REF",
+        "target": "PT01.PT_ID",
+        "checked": 8,
+        "matched": 8,
+        "nulls": 0,
+        "unmatched": 0
+      }
+    },
+    {
+      "id": 4,
+      "action": "profile",
+      "arguments": {
+        "source": "DX03.REF_A",
+        "target": "EV02.EV_ID"
+      },
+      "sql": [
+        {
+          "sql": "SELECT COUNT(c.\"REF_A\") AS checked, COUNT(p.\"EV_ID\") AS matched,\n       COUNT(*) - COUNT(c.\"REF_A\") AS nulls\nFROM \"DX03\" AS c\nLEFT JOIN \"EV02\" AS p ON p.\"EV_ID\" = c.\"REF_A\"",
+          "rows": [
+            {
+              "checked": 10,
+              "matched": 9,
+              "nulls": 1
+            }
+          ]
+        }
+      ],
+      "result": {
+        "source": "DX03.REF_A",
+        "target": "EV02.EV_ID",
+        "checked": 10,
+        "matched": 9,
+        "nulls": 1,
+        "unmatched": 1
+      }
+    },
+    {
+      "id": 5,
+      "action": "profile",
+      "arguments": {
+        "source": "DX03.REF_B",
+        "target": "EV02.EV_ID"
+      },
+      "sql": [
+        {
+          "sql": "SELECT COUNT(c.\"REF_B\") AS checked, COUNT(p.\"EV_ID\") AS matched,\n       COUNT(*) - COUNT(c.\"REF_B\") AS nulls\nFROM \"DX03\" AS c\nLEFT JOIN \"EV02\" AS p ON p.\"EV_ID\" = c.\"REF_B\"",
+          "rows": [
+            {
+              "checked": 10,
+              "matched": 3,
+              "nulls": 1
+            }
+          ]
+        }
+      ],
+      "result": {
+        "source": "DX03.REF_B",
+        "target": "EV02.EV_ID",
+        "checked": 10,
+        "matched": 3,
+        "nulls": 1,
+        "unmatched": 7
+      }
+    },
+    {
+      "id": 6,
+      "action": "orphans",
+      "arguments": {
+        "source": "DX03.REF_A",
+        "target": "EV02.EV_ID"
+      },
+      "sql": [
+        {
+          "sql": "SELECT DISTINCT c.\"REF_A\" AS missing_key\nFROM \"DX03\" AS c\nLEFT JOIN \"EV02\" AS p ON p.\"EV_ID\" = c.\"REF_A\"\nWHERE c.\"REF_A\" IS NOT NULL AND p.\"EV_ID\" IS NULL\nORDER BY c.\"REF_A\" LIMIT 3",
+          "rows": [
+            {
+              "missing_key": 9999
+            }
+          ]
+        }
+      ],
+      "result": {
+        "source": "DX03.REF_A",
+        "target": "EV02.EV_ID",
+        "orphans": [
+          9999
+        ]
+      }
+    },
+    {
+      "id": 7,
+      "action": "conclude",
+      "arguments": {
+        "candidate": "DX03.REF_A",
+        "target": "EV02.EV_ID",
+        "declared_source": "EV02.PT_REF",
+        "declared_target": "PT01.PT_ID",
+        "reasoning": "The catalog declares the visit-to-person foreign key and all 8 visits matched a person. The diagnosis table declares no foreign key. REF_A matched 9 of 10 populated rows, with one null and one missing visit (9999). REF_B matched 3 of 10 populated rows, with one null. This favors REF_A as a hypothesis pending confirmation of its meaning.",
+        "owner_question": "Can you confirm from the source field definitions that REF_A identifies the visit where the diagnosis was recorded, clarify what REF_B represents, and explain how to handle a null REF_A or an absent visit such as 9999?"
+      },
+      "sql": [],
+      "result": {
+        "candidate": "DX03.REF_A",
+        "target": "EV02.EV_ID",
+        "declared_source": "EV02.PT_REF",
+        "declared_target": "PT01.PT_ID",
+        "reasoning": "The catalog declares the visit-to-person foreign key and all 8 visits matched a person. The diagnosis table declares no foreign key. REF_A matched 9 of 10 populated rows, with one null and one missing visit (9999). REF_B matched 3 of 10 populated rows, with one null. This favors REF_A as a hypothesis pending confirmation of its meaning.",
+        "owner_question": "Can you confirm from the source field definitions that REF_A identifies the visit where the diagnosis was recorded, clarify what REF_B represents, and explain how to handle a null REF_A or an absent visit such as 9999?",
+        "status": "candidate",
+        "evidence": {
+          "catalog_event": 2,
+          "candidate_profiles": [
+            {
+              "event_id": 4,
+              "source": "DX03.REF_A",
+              "target": "EV02.EV_ID",
+              "checked": 10,
+              "matched": 9,
+              "nulls": 1,
+              "unmatched": 1
+            },
+            {
+              "event_id": 5,
+              "source": "DX03.REF_B",
+              "target": "EV02.EV_ID",
+              "checked": 10,
+              "matched": 3,
+              "nulls": 1,
+              "unmatched": 7
+            }
+          ],
+          "orphan_check": {
+            "event_id": 6,
+            "source": "DX03.REF_A",
+            "target": "EV02.EV_ID",
+            "orphans": [
+              9999
+            ]
+          },
+          "declared_profile": {
+            "event_id": 3,
+            "source": "EV02.PT_REF",
+            "target": "PT01.PT_ID",
+            "checked": 8,
+            "matched": 8,
+            "nulls": 0,
+            "unmatched": 0
+          }
+        }
+      }
+    }
+  ],
+  "verdict": {
+    "candidate": "DX03.REF_A",
+    "target": "EV02.EV_ID",
+    "declared_source": "EV02.PT_REF",
+    "declared_target": "PT01.PT_ID",
+    "reasoning": "The catalog declares the visit-to-person foreign key and all 8 visits matched a person. The diagnosis table declares no foreign key. REF_A matched 9 of 10 populated rows, with one null and one missing visit (9999). REF_B matched 3 of 10 populated rows, with one null. This favors REF_A as a hypothesis pending confirmation of its meaning.",
+    "owner_question": "Can you confirm from the source field definitions that REF_A identifies the visit where the diagnosis was recorded, clarify what REF_B represents, and explain how to handle a null REF_A or an absent visit such as 9999?",
+    "status": "candidate",
+    "evidence": {
+      "catalog_event": 2,
+      "candidate_profiles": [
+        {
+          "event_id": 4,
+          "source": "DX03.REF_A",
+          "target": "EV02.EV_ID",
+          "checked": 10,
+          "matched": 9,
+          "nulls": 1,
+          "unmatched": 1
+        },
+        {
+          "event_id": 5,
+          "source": "DX03.REF_B",
+          "target": "EV02.EV_ID",
+          "checked": 10,
+          "matched": 3,
+          "nulls": 1,
+          "unmatched": 7
+        }
+      ],
+      "orphan_check": {
+        "event_id": 6,
+        "source": "DX03.REF_A",
+        "target": "EV02.EV_ID",
+        "orphans": [
+          9999
+        ]
+      },
+      "declared_profile": {
+        "event_id": 3,
+        "source": "EV02.PT_REF",
+        "target": "PT01.PT_ID",
+        "checked": 8,
+        "matched": 8,
+        "nulls": 0,
+        "unmatched": 0
+      }
+    }
+  }
+}

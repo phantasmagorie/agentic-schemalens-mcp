@@ -1,71 +1,102 @@
-# Hermes SchemaLens
+# Agentic SchemaLens MCP
 
-**Which hospital visit does a diagnosis belong to?** Two fields in a synthetic legacy database look like encounter IDs. Give an AI agent the question and the database catalog. It chooses the joins to test, asks SQLite for counts and unmatched records, and recommends a mapping with the SQL that supports it.
+A local **Model Context Protocol (MCP) server** for investigating relationships in a synthetic SQLite database. Connect a tool-capable model through your preferred MCP client. The agent inspects schema metadata, chooses joins to measure and submits a candidate mapping. The server records each tool call, the SQL it executed and the returned rows.
 
-[**Run the agent**](#run-the-agent-investigation) · [**Read its actual investigation**](examples/agent-run/README.md) · [**Verify the evidence**](#verify-the-agents-evidence)
+[Connect a client](#connect-a-client) · [Tool reference](#tools) · [Recorded investigation](examples/agent-run/README.md) · [Verify a trace](#verify-a-trace)
 
-![Two candidate diagnosis fields tested against the encounter key. Nine of ten populated REF_A values match, compared with three of ten for REF_B.](docs/readme-cover.png)
+![Matched diagnosis references. Nine of ten populated REF_A values match an encounter and three of ten REF_B values match.](docs/readme-cover.png)
 
-## Run the agent investigation
+## Connect a client
 
-You need **Python 3.10+**, **Hermes Agent**, and **a model that can call tools**. Choose a hosted provider or a local model server. The terminal tool must be able to run Python in the checkout. [Install Hermes Agent](https://hermesagent.com/docs/getting-started/installation) · [Connect a model](https://hermesagent.com/docs/integrations/providers) · [Step-by-step project setup](agent/README.md)
+You need **Python 3.10+** and an MCP client that supports a **local stdio server** and tool calls. Choose the model in your client. Model access and authentication belong to that client. The Python server only needs the MCP SDK and the bundled synthetic case.
 
-1. Clone the project and enter the checkout. You can also use **Code → Download ZIP** and open a terminal in the extracted folder.
+**1. Install the server.** Clone the repository, then run the setup for your platform from its root.
 
-   ```sh
-   git clone https://github.com/phantasmagorie/hermes-schemalens.git
-   cd hermes-schemalens
-   ```
+```sh
+git clone https://github.com/phantasmagorie/agentic-schemalens-mcp.git
+cd agentic-schemalens-mcp
+```
 
-2. Choose your provider and model in the Hermes setup menu.
+| Platform | Create the environment | Install the dependency |
+| --- | --- | --- |
+| macOS / Linux | `python3 -m venv .venv` | `.venv/bin/python -m pip install -r requirements-mcp.txt` |
+| Windows PowerShell | `py -3 -m venv .venv` | `.\.venv\Scripts\python.exe -m pip install -r requirements-mcp.txt` |
 
-   ```sh
-   hermes model
-   ```
+**2. Register the server in your client.** For Claude Desktop, print the configuration below, then merge the `agentic-schemalens-mcp` entry into your desktop MCP configuration. It contains the absolute paths on your computer. Fully quit and reopen the client.
 
-3. Launch the investigation. On Windows, use `py -3` in place of `python3` if that is how Python is installed.
+```sh
+.venv/bin/python schemalens_mcp.py --print-config
+```
 
-   ```sh
-   python3 case_agent.py solve
-   ```
+On Windows, use `.\.venv\Scripts\python.exe schemalens_mcp.py --print-config`. Other clients can use the same executable and arguments in their own configuration format. [Claude Desktop, Codex CLI and VS Code setup](agent/README.md)
 
-The model inspects the available tables and columns, selects fields to compare, checks missing matches and submits its recommendation. The tool records the SQL and the returned rows for each measurement. Two runs can take different routes through the same evidence.
+**3. Choose your model and ask it to investigate.** Enable the server's tools in a new chat. You should see five tools, beginning with `start_investigation`. Give the agent this question:
 
-## Inspect the recorded investigation
+> Use Agentic SchemaLens MCP to investigate how diagnoses link to visits and how visits link to patients. Inspect the database, compare plausible joins, show the SQL evidence and recommend what to confirm with the source-system owner.
 
-The walkthrough follows **OpenAI Codex** investigating a fresh copy of the fixture. For a new run on your machine, the launcher uses **Nous Research Hermes Agent** and your chosen model. Both runners use the same case tools. [Read the agent's findings](examples/agent-run/README.md) · [Inspect its complete JSON trace](examples/agent-run/trace.json)
+## Tools
 
-| Link the agent tested | SQLite result | What the integration team learns |
+The client starts the Python server as a subprocess and communicates over standard input and output. On connection, the client discovers the tool names and argument schemas with `tools/list`. When the agent requests a measurement, the client sends `tools/call`. SchemaLens executes a bounded query and returns structured results. The agent uses those results to decide what to ask next. [MCP tool specification](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
+
+| Tool | Inputs | Output |
+| --- | --- | --- |
+| `start_investigation` | None | Case question, new `run_id` and trace filename |
+| `inspect_catalog` | `run_id` | Tables, column types, primary keys and declared foreign keys |
+| `profile_relationship` | `run_id`, `source`, `target` | Executed SQL and counts of populated, matched, null and unmatched rows |
+| `sample_orphans` | `run_id`, `source`, `target` | Executed SQL and up to three distinct source keys missing from the target |
+| `conclude_investigation` | `run_id`, proposed and declared columns, finding and owner question | Evidence-linked verdict and independent replay result |
+
+Use column names in `TABLE.COLUMN` form. The target must be a single-column primary key. The server measures the fixed synthetic fixture in memory. It writes session state and a JSON trace under `output/mcp-runs/<run_id>/`. Set `--runs-dir` to choose another writable directory.
+
+## Recorded case
+
+The walkthrough follows **OpenAI Codex** using the case tools. The connection chapter then exercises the MCP server through the official Python SDK. The same server accepts requests from other compatible clients. [Read the recorded recommendation](examples/agent-run/README.md) · [Inspect the original trace](examples/agent-run/trace.json) · [Inspect a separate run over MCP](examples/mcp-run/trace.json)
+
+| Relationship checked | Matches | Interpretation |
 | --- | ---: | --- |
-| `DX03.REF_A → EV02.EV_ID` | 9 / 10 | Stronger candidate. One populated key, `9999`, has no matching encounter. |
-| `DX03.REF_B → EV02.EV_ID` | 3 / 10 | A few matching values alone give weak support for a join. |
-| `EV02.PT_REF → PT01.PT_ID` | 8 / 8 | SQLite also declares this visit-to-patient link as a foreign key. |
+| `DX03.REF_A → EV02.EV_ID` | 9 / 10 | Stronger candidate. The value `9999` has no matching visit. |
+| `DX03.REF_B → EV02.EV_ID` | 3 / 10 | Seven populated diagnosis references do not match. |
+| `EV02.PT_REF → PT01.PT_ID` | 8 / 8 | The catalog also declares this visit-to-patient foreign key. |
 
-The denominator is the number of populated references. Each diagnosis field also has one null. The source owner still needs to confirm which encounter the field represents before the team builds on it.
+Each diagnosis field has one null, excluded from its denominator. The data owner still needs to confirm what kind of encounter `REF_A` represents before an integration uses the mapping.
 
-[![The recorded Codex investigation. At event seven the agent proposes REF_A and explains why the match count alone cannot establish its meaning.](docs/agent-verdict.png)](examples/agent-run/README.md)
+[![Recorded agent verdict and its qualification about overlapping integer identifiers](docs/agent-verdict.png)](examples/agent-run/README.md)
 
-### Walkthrough chapters · 4 min 33 s
+### Walkthrough chapters · 6 min 15 s
 
 | Time | What to watch |
 | --- | --- |
-| 0:00 | The question the agent receives and the evidence it must produce. |
-| 0:32 | The agent opens the catalog and identifies the declared visit-to-patient relationship. |
-| 1:04 | It tests both diagnosis references and inspects the missing encounter key. |
-| 2:15 | It submits a candidate mapping and a question for the source-system owner. |
-| 2:52 | In the live workbench, one diagnosis reference changes. The join is rerun. |
-| 3:53 | Set up Hermes for a fresh investigation or replay the recorded SQL. |
+| 0:00 | The integration question and the recorded agent. |
+| 0:32 | Inspect the catalog and find the declared patient link. |
+| 1:04 | Compare candidate joins and inspect the unmatched key. |
+| 2:15 | Read the agent's recommendation and its question for the source owner. |
+| 2:52 | Watch one reference change, then rerun the join in the workbench. |
+| 3:53 | Replay the recorded SQL against a fresh copy of the fixture. |
+| 4:09 | Follow one request from the model through the MCP client to SQLite. |
+| 4:29 | Install the server in a Python virtual environment. |
+| 4:50 | Register the server in Claude Desktop using its executable and arguments. |
+| 5:15 | Reload the client and discover the five tools. |
+| 5:33 | Select a tool-capable model and give it the case. |
+| 5:54 | Inspect the SQL and counts returned by an actual MCP call. |
 
-## Verify the agent's evidence
+## Verify a trace
 
-From the repository root run:
+From the repository root, replay either recorded case:
 
 ```sh
 python3 case_agent.py verify examples/agent-run/trace.json
-python3 -m unittest discover -v
+python3 case_agent.py verify examples/mcp-run/trace.json
 ```
 
-Look for `"verified": true` in the replay and `OK` at the end of the tests. The replay runs the captured measurements against a fresh in-memory SQLite database. To verify a **new** agent investigation, replace the example path with the one printed by the launcher. Verification runs offline. [GitHub verification runs](https://github.com/phantasmagorie/hermes-schemalens/actions/workflows/verify.yml)
+Look for `"verified": true`. To check your own investigation, point the verifier at the `trace.json` inside your run folder. It checks the fixture fingerprint, reruns the logged measurements, and compares the SQL, returned rows and verdict. This verification runs offline.
+
+To run the full test suite, including client/server transport tests, use the virtual environment where you installed the SDK:
+
+```sh
+.venv/bin/python -m unittest discover -v
+```
+
+On Windows, use the virtual environment's `python.exe`. [Latest verification runs](https://github.com/phantasmagorie/agentic-schemalens-mcp/actions/workflows/verify.yml)
 
 ## Repeat the live test
 
@@ -108,8 +139,8 @@ python3 demo.py
 python3 demo.py --fixture fixture-edited.sql --out output-edited
 ```
 
-Open `output/report.html` and `output-edited/report.html` to compare the two reports. To have the **agent** investigate this variation, run `python3 case_agent.py solve --fixture fixture-edited.sql`.
+Open `output/report.html` and `output-edited/report.html` to compare the two reports. The MCP server uses the original synthetic fixture. The two HTML reports let you compare the change independently.
 
 ## Project notes
 
-The fixture contains five synthetic patients, eight encounters and eleven diagnoses. The SQLite case tools, HTML report and workbench use this data. A separate script illustrates how to repeat the SQL in an empty Oracle development schema. Live Oracle execution is unverified. [Case toolkit](case_agent.py) · [Oracle replay instructions](oracle/README.md) · [Bundled typeface license](fonts/OFL.txt)
+The fixture contains five synthetic patients, eight encounters and eleven diagnoses. A separate SQL replay illustrates how the measurements translate to an empty Oracle development schema. Live Oracle execution is unverified. [Case toolkit](case_agent.py) · [MCP server](schemalens_mcp.py) · [Oracle replay](oracle/README.md) · [Typeface license](fonts/OFL.txt)

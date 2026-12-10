@@ -1,4 +1,4 @@
-"""Local desktop workbench for the synthetic SchemaLens case. Requires PySide6."""
+"""Local desktop workbench for the synthetic Agentic SchemaLens MCP case. Requires PySide6."""
 
 import json
 import os
@@ -248,7 +248,7 @@ class Workbench(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Hermes SchemaLens · Local workbench")
+        self.setWindowTitle("Agentic SchemaLens MCP · Local workbench")
         self.setMinimumSize(1040, 670)
         self.resize(1440, 820)
         family = install_font()
@@ -285,7 +285,7 @@ class Workbench(QWidget):
         mark.setFixedSize(29, 22)
         mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
         header.addWidget(mark)
-        header.addWidget(label("Hermes SchemaLens", "brand"))
+        header.addWidget(label("Agentic SchemaLens MCP", "brand"))
         header.addStretch()
         header.addWidget(label("SQLite  /  synthetic fixture  /  local", "mode"))
         layout.addWidget(top)
@@ -512,7 +512,7 @@ class Workbench(QWidget):
 
 def main():
     app = QApplication(sys.argv)
-    app.setApplicationName("Hermes SchemaLens")
+    app.setApplicationName("Agentic SchemaLens MCP")
     window = Workbench()
     window.show()
     return app.exec()

@@ -1,10 +1,10 @@
-"""Investigate the synthetic case through live SQLite tools with a model-driven agent."""
+"""Agentic SchemaLens MCP: investigate a synthetic schema with your choice of AI agent."""
 
 import argparse
 import hashlib
 import json
 import os
-import shlex
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -16,6 +16,7 @@ from tempfile import NamedTemporaryFile, TemporaryDirectory
 ROOT = Path(__file__).resolve().parent
 FIXTURE = ROOT / "fixture.sql"
 DEFAULT_RUN = Path("output/agent-run")
+DEFAULT_WORKSPACE = Path("output/agent-workspace")
 CASE = (
     "An integration engineer needs to link diagnosis records (DX03) to visits (EV02) "
     "and visits to people (PT01). Which keys would you use? Distinguish a declared "
@@ -264,16 +265,15 @@ def perform(folder, action, arguments):
     return event
 
 
-def task_prompt(folder):
-    command = shlex.join(
-        [sys.executable, str(Path(__file__).resolve()), "--run-dir", str(folder.resolve())]
-    )
+def task_prompt(run_dir):
+    command = f'python3 case_agent.py --run-dir "{run_dir}"'
     return f"""{CASE}
 
 You own the investigation. Start with no relationship measurements. Use your terminal
 tool for every action below, taking the next action from the observations you receive.
 Use only this case tool. Do not read the repository's README, fixture, previous reports,
-examples, tests, or other runs. The session already exists. Every command starts with:
+examples, tests, or other runs. The session already exists. From the folder containing case_agent.py,
+start each command with the line below. On Windows, substitute py -3 for python3.
 {command}
 
 First append catalog to that command. It lists column types, primary keys and declared
@@ -293,9 +293,33 @@ it and try again. You are finished when conclude returns the accepted verdict. R
 your assessment and the location of the resulting trace.json."""
 
 
-def verify(path, fixture):
-    """Replay actions against the named fixture and compare exact JSON values and types."""
-    original = json.loads(path.read_text(encoding="utf-8"))
+def fresh_default(path):
+    if path.exists():
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
+        return path.with_name(f"{path.name}-{stamp}")
+    return path
+
+
+def prepare_workspace(workspace, fixture, driver):
+    """Make a self-contained case folder for any agent capable of running a terminal."""
+    try:
+        workspace.mkdir(parents=True, exist_ok=False)
+    except FileExistsError as e:
+        raise ValueError(f"Workspace already exists: {workspace}. Choose a fresh directory.") from e
+    try:
+        shutil.copyfile(Path(__file__).resolve(), workspace / "case_agent.py")
+        shutil.copyfile(fixture, workspace / "fixture.sql")
+        start(workspace / "run", workspace / "fixture.sql", driver)
+        prompt = task_prompt("run")
+        save_text(workspace / "TASK.md", prompt + "\n")
+    except BaseException:
+        shutil.rmtree(workspace)
+        raise
+    return prompt
+
+
+def replay(original, fixture, run, require_verdict=True):
+    """Re-execute supplied action arguments using the original runtime and fixture."""
     events = original.get("events") if isinstance(original, dict) else None
     if not isinstance(events, list) or not events:
         raise ValueError("Expected a case trace with recorded events.")
@@ -310,66 +334,82 @@ def verify(path, fixture):
         },
     }
 
-    with TemporaryDirectory() as scratch:
-        run = Path(scratch)
-        start_event = start(run, fixture, original["driver"])
-        trace = run / "trace.json"
-        replay = json.loads(trace.read_text(encoding="utf-8"))
-        if replay["fixture_sha256"] != original.get("fixture_sha256"):
-            raise ValueError("Fixture fingerprint differs from the recorded run.")
-        if events[0] != start_event:
-            raise ValueError("Invalid session start event.")
-        for event in events[1:]:
-            if not isinstance(event, dict):
-                raise ValueError("Expected an object for each recorded event.")
-            name, args = event.get("action"), event.get("arguments")
-            if not isinstance(name, str) or name not in action_arguments:
-                raise ValueError(f"Invalid event action {name!r}.")
-            if not isinstance(args, dict) or set(args) != action_arguments[name]:
-                raise ValueError(f"Invalid event arguments for {name!r}.")
-            if not all(isinstance(value, str) for value in args.values()):
-                raise ValueError(f"Expected text arguments for {name!r}.")
-            actual = perform(run, name, args)
-            if json.dumps(actual, sort_keys=True) != json.dumps(event, sort_keys=True):
-                raise ValueError(f"Event {actual['id']} ({name}) differs from live SQLite evidence.")
-        replay = json.loads(trace.read_text(encoding="utf-8"))
-        same_trace = json.dumps(replay, sort_keys=True) == json.dumps(original, sort_keys=True)
-        if not replay["verdict"] or not same_trace:
-            raise ValueError("The final verdict or trace does not match the replayed investigation.")
+    start_event = start(run, fixture, original["driver"])
+    trace = run / "trace.json"
+    replayed = json.loads(trace.read_text(encoding="utf-8"))
+    if replayed["fixture_sha256"] != original.get("fixture_sha256"):
+        raise ValueError("Fixture fingerprint differs from the recorded run.")
+    if events[0] != start_event:
+        raise ValueError("Invalid session start event.")
+    for event in events[1:]:
+        if not isinstance(event, dict):
+            raise ValueError("Expected an object for each recorded event.")
+        name, args = event.get("action"), event.get("arguments")
+        if not isinstance(name, str) or name not in action_arguments:
+            raise ValueError(f"Invalid event action {name!r}.")
+        if not isinstance(args, dict) or set(args) != action_arguments[name]:
+            raise ValueError(f"Invalid event arguments for {name!r}.")
+        if not all(isinstance(value, str) for value in args.values()):
+            raise ValueError(f"Expected text arguments for {name!r}.")
+        actual = perform(run, name, args)
+        if json.dumps(actual, sort_keys=True) != json.dumps(event, sort_keys=True):
+            raise ValueError(f"Event {actual['id']} ({name}) differs from live SQLite evidence.")
+    replayed = json.loads(trace.read_text(encoding="utf-8"))
+    same_trace = json.dumps(replayed, sort_keys=True) == json.dumps(original, sort_keys=True)
+    if not same_trace or (require_verdict and not replayed["verdict"]):
+        raise ValueError("The final verdict or trace does not match the replayed investigation.")
 
     return {
-        "verified": True,
-        "events": len(replay["events"]),
-        "sql_statements": sum(len(e["sql"]) for e in replay["events"]),
-        "fixture_sha256": replay["fixture_sha256"],
-        "candidate": replay["verdict"]["candidate"],
+        "verified": bool(replayed["verdict"]),
+        "events": len(replayed["events"]),
+        "sql_statements": sum(len(e["sql"]) for e in replayed["events"]),
+        "fixture_sha256": replayed["fixture_sha256"],
+        "candidate": replayed["verdict"]["candidate"] if replayed["verdict"] else None,
     }
 
 
+def verify(path, fixture):
+    """Replay a complete trace offline, leaving the supplied evidence file untouched."""
+    original = json.loads(path.read_text(encoding="utf-8"))
+    with TemporaryDirectory() as scratch:
+        return replay(original, fixture, Path(scratch))
+
+
 def solve_case(opts, folder):
-    if not hasattr(opts, "run_dir") and (folder / "session.sqlite3").exists():
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
-        folder = folder.with_name(f"agent-run-{stamp}")
-    start(folder, opts.fixture, "Nous Research Hermes Agent CLI")
-    command = [opts.hermes_bin, "chat", "-Q", "-t", "terminal"]
-    if opts.provider:
-        command.extend(["--provider", opts.provider])
+    if not hasattr(opts, "run_dir"):
+        folder = fresh_default(folder)
+    if folder.exists():
+        raise ValueError(f"Run directory already exists: {folder}. Choose a fresh --run-dir.")
+    driver = "OpenAI Codex CLI"
+    command = [
+        opts.codex_bin, "--ask-for-approval", "never", "exec",
+        "--sandbox", "workspace-write", "--skip-git-repo-check", "--ephemeral",
+        "--ignore-user-config",
+    ]
     if opts.model:
         command.extend(["--model", opts.model])
-    command.extend(["-q", task_prompt(folder)])
-    trace = folder / "trace.json"
-    print(f"Launching Hermes Agent; investigation trace: {trace}", flush=True)
-    try:
-        process = subprocess.run(command, check=False)
-    except FileNotFoundError as e:
-        raise ValueError(
-            "Install the official Hermes Agent CLI and configure a tool-capable "
-            "model using 'hermes model'."
-        ) from e
+    command.append("-")
+    with TemporaryDirectory(prefix="agentic-schemalens-") as scratch:
+        workspace = Path(scratch) / "case"
+        prompt = prepare_workspace(workspace, opts.fixture, driver)
+        print(f"Launching Codex CLI. The investigation will be saved to {folder}.", flush=True)
+        # The child works in a disposable case directory. The parent alone writes the output.
+        try:
+            process = subprocess.run(command, cwd=workspace, input=prompt.encode("utf-8"))
+        except FileNotFoundError as e:
+            raise ValueError(
+                "Codex CLI is unavailable. Install and sign in with 'codex login', "
+                "or use 'prepare' with another agent."
+            ) from e
+        observed = workspace / "run" / "trace.json"
+        original = json.loads(observed.read_text(encoding="utf-8"))
+        if not isinstance(original, dict) or original.get("driver") != driver:
+            raise ValueError("The CLI workspace changed the initial driver metadata.")
+        folder.mkdir(parents=True, exist_ok=False)
+        result = replay(original, opts.fixture, folder, require_verdict=process.returncode == 0)
     if process.returncode:
-        raise ValueError(f"Hermes exited with status {process.returncode}. Partial trace: {trace}")
-    result = verify(trace, opts.fixture)
-    print(f"Accepted agent verdict: {trace}")
+        raise ValueError(f"Codex exited with status {process.returncode}. See {folder / 'trace.json'}.")
+    print(f"Verified agent verdict: {folder / 'trace.json'}")
     return result
 
 
@@ -381,6 +421,17 @@ def main(argv=None):
     )
     parser = argparse.ArgumentParser(description=__doc__, parents=[common])
     commands = parser.add_subparsers(dest="command", required=True)
+
+    prepare = commands.add_parser(
+        "prepare", help="create a portable workspace for any terminal-capable AI"
+    )
+    prepare.add_argument(
+        "--workspace", type=Path, help="fresh directory (default: output/agent-workspace)"
+    )
+    prepare.add_argument("--fixture", type=Path, default=FIXTURE, help="trusted SQLite fixture")
+    prepare.add_argument(
+        "--driver", default="external tool-using agent", help="self-reported AI identity"
+    )
 
     begin = commands.add_parser("start", parents=[common], help="create an empty investigation")
     begin.add_argument("--fixture", type=Path, default=FIXTURE, help="trusted SQLite fixture")
@@ -404,16 +455,24 @@ def main(argv=None):
     check.add_argument("trace", type=Path)
     check.add_argument("--fixture", type=Path, default=FIXTURE)
 
-    solve = commands.add_parser("solve", parents=[common], help="launch the configured Hermes Agent")
-    solve.add_argument("--hermes-bin", default="hermes", help="Hermes Agent executable")
-    solve.add_argument("--model", help="override the model selected in Hermes")
-    solve.add_argument("--provider", help="override the provider selected in Hermes")
+    solve = commands.add_parser("solve", parents=[common], help="run the optional OpenAI Codex CLI")
+    solve.add_argument("--codex-bin", default="codex", help="Codex executable (default: codex)")
+    solve.add_argument("--model", help="optional Codex model override")
     solve.add_argument("--fixture", type=Path, default=FIXTURE, help="trusted SQLite fixture")
     opts = parser.parse_args(argv)
     folder = getattr(opts, "run_dir", DEFAULT_RUN).resolve()
     try:
+        if opts.command == "prepare":
+            if hasattr(opts, "run_dir"):
+                raise ValueError("Use --workspace PATH to name the new portable workspace.")
+            workspace = (opts.workspace or fresh_default(DEFAULT_WORKSPACE)).resolve()
+            prepare_workspace(workspace, opts.fixture, opts.driver)
+            print(f"Open this folder in your preferred terminal-capable AI: {workspace}")
+            print('Give it this task: "Read TASK.md and solve the case."')
+            print("From that folder, verify with: python3 case_agent.py verify run/trace.json")
+            return 0
         if opts.command == "prompt":
-            print(task_prompt(folder))
+            print(task_prompt(getattr(opts, "run_dir", DEFAULT_RUN)))
             return 0
         if opts.command == "verify":
             result = verify(opts.trace, opts.fixture)

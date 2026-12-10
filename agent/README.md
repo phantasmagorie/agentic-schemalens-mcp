@@ -1,54 +1,82 @@
-# Run a schema investigation with Hermes Agent
+# Connect Agentic SchemaLens MCP to your AI client
 
-The assignment is to identify the likely encounter reference in a synthetic diagnosis table. Hermes runs the investigation with the model you choose. Python exposes a small set of database tools; SQLite executes the measurements.
+The server exposes five tools on your computer. Your MCP client starts the server, discovers its tools and makes them available to the model selected in that client. A tool call returns SQLite evidence to the model. You can use a hosted model or a local one if your chosen client supports its tool calls.
 
-## Set up the agent
+## Install the local server
 
-1. Install Python 3.10 or later. Check it with `python3 --version` (Windows: `py -3 --version`).
-2. Install the Hermes Agent CLI for your platform, then open a new terminal and check `hermes --version`. [Official installation guide](https://hermesagent.com/docs/getting-started/installation)
-3. Run `hermes model`. For a hosted model, choose the provider and complete its sign-in or API-key setup. For a local model, start a server that supports tool calls, choose its endpoint in Hermes, and enter its URL and model ID. The provider you select processes the synthetic observations that the agent receives. [Provider setup](https://hermesagent.com/docs/integrations/providers) · [Hermes quickstart](https://hermesagent.com/docs/getting-started/quickstart)
-4. Configure a terminal backend that can see the checkout and run its Python interpreter. Run `hermes tools` to review the tools available to the CLI. The project launcher asks Hermes to use the terminal toolset. [Hermes CLI options](https://hermesagent.com/docs/user-guide/cli)
-5. From the directory containing `case_agent.py` and `fixture.sql`, run:
+Clone the repository or extract its ZIP. Open a terminal in the directory containing `schemalens_mcp.py` and `requirements-mcp.txt`. Use Python 3.10 or later. Install the SDK in a virtual environment, then print your connection settings.
 
-   ```sh
-   python3 case_agent.py solve
-   ```
+**macOS or Linux**
 
-### Connecting a model on your own machine
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-mcp.txt
+.venv/bin/python schemalens_mcp.py --print-config
+```
 
-For Ollama, download a model that supports tool calls, start the local service, and run `ollama list` to get the exact model name. In `hermes model`, select **Custom endpoint**, enter `http://localhost:11434/v1`, and choose that model. Default local Ollama accepts requests without an API key. Check the provider guide for the context window your Hermes version requires and size the server accordingly. [Ollama quickstart](https://docs.ollama.com/quickstart) · [Hermes and Ollama](https://docs.ollama.com/integrations/hermes) · [Hermes provider guide](https://hermesagent.com/docs/integrations/providers)
+**Windows PowerShell**
 
-## What the model is responsible for
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-mcp.txt
+.\.venv\Scripts\python.exe schemalens_mcp.py --print-config
+```
 
-| Decision | What the agent can inspect |
+The output contains this server's name, the full path to the Python interpreter and the full path to the server script. Use the generated values for your own machine. Running these commands from the virtual environment ensures that the server process can import the MCP SDK.
+
+## Register in your preferred client
+
+### Claude Desktop
+
+1. Open **Settings → Developer → Edit Config** to open `claude_desktop_config.json`.
+2. Copy the server entry from `--print-config` into the existing `mcpServers` object. If the file is empty, paste the entire generated object.
+3. Fully quit Claude Desktop, reopen it, then start a new chat. Open the available tools and enable **agentic-schemalens-mcp**.
+4. Choose a model with tool support and submit the case prompt below. The executable runs locally. The selected model receives the observations that your client includes in its context. [Official local-server setup](https://modelcontextprotocol.io/docs/develop/connect-local-servers)
+
+### Codex CLI
+
+From the root of the checkout, register the virtual environment's interpreter as a stdio command. On macOS or Linux:
+
+```sh
+codex mcp add agentic-schemalens-mcp -- "$PWD/.venv/bin/python" "$PWD/schemalens_mcp.py"
+codex mcp list
+```
+
+On Windows PowerShell:
+
+```powershell
+codex mcp add agentic-schemalens-mcp -- "$PWD\.venv\Scripts\python.exe" "$PWD\schemalens_mcp.py"
+codex mcp list
+```
+
+Open a new Codex session, select a model available to your account and submit the case prompt. [Codex MCP configuration](https://developers.openai.com/codex/mcp/) · [Codex CLI installation](https://developers.openai.com/codex/cli/) · [Codex sign-in](https://developers.openai.com/codex/auth/)
+
+### VS Code or another local MCP host
+
+In VS Code, run **MCP: Add Server** from the Command Palette, choose **Command (stdio)**, and enter the executable and script paths produced by `--print-config`. Name the server `agentic-schemalens-mcp` and start it. In the chat tools selector, enable the server's five tools and choose a model that can call them. In a JSON-based VS Code setup, the top-level key is `servers`; each server entry has `type: "stdio"`, `command` and `args`. [VS Code MCP setup](https://code.visualstudio.com/docs/agent-customization/mcp-servers)
+
+In another host, look for **local MCP server** or **stdio**. Use the same executable and arguments. A client that accepts only remote HTTP connectors cannot launch this local server. [MCP architecture](https://modelcontextprotocol.io/docs/learn/architecture)
+
+## Check the connection and ask the first question
+
+A successful connection lists `start_investigation`, `inspect_catalog`, `profile_relationship`, `sample_orphans` and `conclude_investigation`. Ask the model:
+
+> Use Agentic SchemaLens MCP. Investigate which diagnosis field links to a hospital visit and which visit field links to a patient. Start a new investigation, compare the plausible joins, inspect any missing keys and submit a recommendation with a question for the source-system owner. Cite the measured counts.
+
+The first tool returns a `run_id`. The client passes it on later calls so your run stays separate from other investigations. After the conclusion, the server replays the evidence and returns the verification result. The `trace_file` from the start response is relative to the server's runs directory, normally `output/mcp-runs/` inside the checkout. For another writable location, append `--runs-dir` and an absolute directory path to the server's `args`.
+
+## Verify and troubleshoot
+
+| Symptom | Check |
 | --- | --- |
-| Which columns could connect a diagnosis and an encounter? | Table names, column types, primary keys and declared foreign keys from the database catalog. |
-| How well does each proposed join work? | Counts of populated, matched and null references, then the source rows whose values have no target. |
-| Is the stronger link established well enough for an integration? | Its measured coverage, the declared constraints, and the evidence that still needs confirmation from a source-system owner. |
+| Server does not appear | Confirm the config uses absolute paths to the virtual environment's Python and the script. Restart the client. |
+| Server starts but tools are unavailable | Enable its tools in the chat and choose a model that supports tool calling. |
+| Import error for `mcp` | Install `requirements-mcp.txt` using the same interpreter named in `command`. |
+| Cannot write a run | Choose a writable directory with `--runs-dir`. |
+| The server is quiet in a terminal | It is waiting for MCP messages on stdin. Use `--print-config` to print settings, or let the client start the server. |
 
-If Hermes cannot launch, make sure `hermes --version` succeeds in the same terminal. If it starts but cannot use its tools, check the chosen model's tool-call support and whether the terminal backend can see the project. If you use a local server, leave it running for the entire session.
+From the repository root, verify a completed run with `python3 case_agent.py verify PATH/TO/trace.json`. To test the connection without using model credits, run `.venv/bin/python -m unittest -v test_mcp_server` (use the venv's `python.exe` on Windows). The test uses a real SDK client and child server processes over stdio. [Filmed agent investigation](../examples/agent-run/README.md) · [Separate recorded MCP run](../examples/mcp-run/trace.json)
 
-## Find and verify your run
+## Terminal-only agents
 
-The first investigation writes `output/agent-run/trace.json`. A second run uses a fresh directory and prints its path. To choose your own directory, use `python3 case_agent.py solve --run-dir output/my-investigation`.
-
-Open the trace to see the sequence of tool calls. Each measurement includes the SQL plus the rows SQLite returned. The final event includes the agent's recommendation, its evidence and a question for the source owner. To verify the first run from a fresh in-memory database:
-
-```sh
-python3 case_agent.py verify output/agent-run/trace.json
-```
-
-Look for `"verified": true`. This rechecks the fixture fingerprint, tool calls, results and verdict record. Clinical meaning still requires the source owner's confirmation.
-
-## Inspect the filmed run
-
-The recording follows an **OpenAI Codex agent** working in an isolated folder with only the case tool and the synthetic fixture. To run the same assignment with Hermes, use the launcher above. Both agents use the same catalog, SQL measurement tools and evidence format. [Read the filmed investigation](../examples/agent-run/README.md) · [Recorded tool calls and SQL rows](../examples/agent-run/trace.json)
-
-Another terminal-capable AI agent can take the same assignment. From a fresh folder containing `case_agent.py` and `fixture.sql`, initialize a run and print its instructions:
-
-```sh
-python3 case_agent.py start --driver "YOUR_AGENT_NAME"
-python3 case_agent.py prompt
-```
-
-Give that prompt to the agent, allow it to run the case tool in the folder, and verify its completed trace. The driver label records the identity supplied at startup. It is not a provider attestation.
+If your preferred agent can run terminal tools but lacks MCP support, run `python3 case_agent.py prepare` and open the generated workspace with that agent. Ask it to read `TASK.md` and solve the case. With a configured Codex CLI, `python3 case_agent.py solve` launches that terminal investigation directly. These routes use the same case measurements and trace format.
